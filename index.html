@@ -44,6 +44,11 @@
   .counter b { color: var(--text); }
   .counter.high b { color: var(--warn); }
   .counter.over b { color: var(--err); }
+  .mode {
+    font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  }
+  .mode.acc { color: #ffd34d; border-color: rgba(255,211,77,.5); background: rgba(255,211,77,.08); }
   .icon-btn {
     width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line);
     background: var(--panel); color: var(--text); display: grid; place-items: center; cursor: pointer;
@@ -143,6 +148,7 @@
 
   <div class="topbar">
     <div class="counter" id="counter">Hôm nay: <b id="countNum">0</b> lần</div>
+    <button class="mode" id="btnMode">⚡ Nhanh</button>
     <button class="icon-btn" id="btnSettings" aria-label="Cài đặt">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
@@ -198,11 +204,16 @@
     </div>
   </div>
 
+<script>
 (() => {
   'use strict';
 
   // ===== Config =====
   const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+  const ACC_MODEL = 'gemini-3.5-flash';       // model dùng cho Chế độ chính xác
+  const ACC_TOKENS = 2048;                     // chỗ cho thinking + câu trả lời
+  const LS_ACC = 'kq_accurate';
+  const isAcc = () => localStorage.getItem(LS_ACC) === '1';
   const LS_MODEL = 'kq_model';
   const LS_MAXTOK = 'kq_max_tokens_v2';
   const BASE_TOKENS = 80;   // đủ cho 1 chữ số + 1 câu tiếng Hàn
@@ -252,6 +263,22 @@
   renderUsage();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) renderUsage(); });
 
+  // ===== Mode toggle (⚡ Nhanh / 🎯 Chính xác) =====
+  function renderMode() {
+    const b = $('btnMode'), acc = isAcc();
+    b.textContent = acc ? '🎯 Chính xác' : '⚡ Nhanh';
+    b.classList.toggle('acc', acc);
+  }
+  $('btnMode').onclick = () => {
+    localStorage.setItem(LS_ACC, isAcc() ? '0' : '1');
+    renderMode();
+    if (navigator.vibrate) navigator.vibrate(20);
+    if (!busy) showHint(isAcc()
+      ? `🎯 Chế độ chính xác: ${ACC_MODEL}, AI suy nghĩ kỹ hơn (~5–10s).`
+      : `⚡ Chế độ nhanh: ${getModel()}, phản hồi ~3–6s.`);
+  };
+  renderMode();
+
   // ===== Settings =====
   const getKey = () => (localStorage.getItem(LS_KEY) || '').trim();
   function openSettings() {
@@ -289,7 +316,7 @@
     if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
   }
   function showAnswer(num, secs, raw, sentence) {
-    const t = secs.toFixed(1) + 's';
+    const t = secs.toFixed(1) + 's' + (isAcc() ? ' · 🎯' : '');
     if (num) {
       const s = sentence ? `<div class="sentence" lang="ko">${esc(sentence)}</div>` : '';
       resultEl.innerHTML = `<div class="big">${num}</div>${s}<div class="time">${t}</div>`;
@@ -345,12 +372,15 @@
       return;
     }
 
-    const model = getModel();
-    // Thinking token tính vào maxOutputTokens → giảm thinking tối đa để 10 token đủ trả về con số.
-    // Gemini 2.x: thinkingBudget 0 · Gemini 3.x trở lên: thinkingLevel 'minimal'.
-    const thinking = /gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
+    const acc = isAcc();
+    const model = acc ? ACC_MODEL : getModel();
+    // Nhanh: thinking tối thiểu · Chính xác: cho AI suy nghĩ (thinking token tính vào maxOutputTokens)
+    const isV2 = /gemini-2\./.test(model);
+    const thinking = acc
+      ? (isV2 ? { thinkingBudget: 1024 } : { thinkingLevel: 'low' })
+      : (isV2 ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' });
     let useThinking = true;
-    let maxTokens = parseInt(localStorage.getItem(LS_MAXTOK), 10) || BASE_TOKENS;
+    let maxTokens = acc ? ACC_TOKENS : (parseInt(localStorage.getItem(LS_MAXTOK), 10) || BASE_TOKENS);
 
     const buildBody = () => {
       const gc = { temperature: 0, maxOutputTokens: maxTokens };
@@ -399,7 +429,7 @@
       // Hết token trước khi kịp trả lời (do thinking) → tăng giới hạn, ghi nhớ cho lần sau
       const c = res.ok && data && data.candidates && data.candidates[0];
       const txt = c ? ((c.content && c.content.parts) || []).map(p => p.text || '').join('').trim() : '';
-      if (c && !txt && c.finishReason === 'MAX_TOKENS' && maxTokens < RETRY_TOKENS) {
+      if (!acc && c && !txt && c.finishReason === 'MAX_TOKENS' && maxTokens < RETRY_TOKENS) {
         maxTokens = RETRY_TOKENS; localStorage.setItem(LS_MAXTOK, String(RETRY_TOKENS)); continue;
       }
       break;
