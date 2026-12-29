@@ -196,7 +196,7 @@
           <option value="gemini-2.5-flash">
         </datalist>
       </div>
-      <div class="small">temperature 0 · maxOutputTokens 80 · thinking tối thiểu. Nếu Google báo model ngừng hỗ trợ, đổi tên model tại đây.</div>
+      <div class="small">temperature 0 · đọc &amp; chấm 5 dòng trước khi chốt số cuối. Nếu Google báo model ngừng hỗ trợ, đổi tên model tại đây.</div>
       <div class="sheet-actions">
         <button class="btn" id="btnResetCount">Reset bộ đếm</button>
         <button class="btn primary" id="btnSave">Lưu</button>
@@ -215,9 +215,9 @@
   const LS_ACC = 'kq_accurate';
   const isAcc = () => localStorage.getItem(LS_ACC) === '1';
   const LS_MODEL = 'kq_model';
-  const LS_MAXTOK = 'kq_max_tokens_v2';
-  const BASE_TOKENS = 80;   // đủ cho 1 chữ số + 1 câu tiếng Hàn
-  const RETRY_TOKENS = 200; // khi thinking ăn mất token
+  const LS_MAXTOK = 'kq_max_tokens_v3';
+  const BASE_TOKENS = 420;  // đủ đọc ra chữ 5 dòng + chấm lỗi ngắn + chốt số cuối
+  const RETRY_TOKENS = 800; // dự phòng khi model dùng thêm thinking token
   const getModel = () => (localStorage.getItem(LS_MODEL) || '').trim() || DEFAULT_MODEL;
   const endpoint = m => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
   const MAX_WIDTH = 1000;
@@ -228,7 +228,20 @@
   const LS_KEY = 'kq_api_key';
   const LS_COUNT = 'kq_usage';
 
-  const PROMPT = "Trong ảnh có một khung màu xanh dương chứa yêu cầu '올바른 문장을 선택해 주세요' (Hãy chọn câu đúng) và 5 dòng đáp án xếp dọc từ trên xuống dưới (đánh số thứ tự từ 1 đến 5). Hãy đọc kỹ chữ tiếng Hàn trong cả 5 dòng (bỏ qua nếu có dòng nào đang bị tô đậm/đổi màu nền hoặc có con trỏ). Xác định DUY NHẤT 1 câu đúng ngữ pháp, đúng chính tả và có nghĩa tự nhiên nhất trong tiếng Hàn (4 câu còn lại bị đảo lộn trật tự từ hoặc chứa từ vô nghĩa). Trả về DUY NHẤT một dòng theo đúng định dạng: <chữ số 1-5>|<nguyên văn câu tiếng Hàn đúng>. Ví dụ: 3|저는 학교에 갑니다. KHÔNG giải thích, KHÔNG thêm bất kỳ ký tự nào khác.";
+  const PROMPT = [
+    "Trong ảnh có khung màu xanh dương chứa yêu cầu '올바른 문장을 선택해 주세요' (Hãy chọn câu đúng) và 5 dòng đáp án xếp dọc từ trên xuống dưới (1 đến 5).",
+    "Bỏ qua màu tô đậm, màu nền hoặc con trỏ chuột trên dòng. Chỉ có DUY NHẤT 1 câu đúng hoàn toàn về ngữ pháp, trật tự từ chuẩn tiếng Hàn (S-O-V), trợ từ, chia đuôi câu, chính tả và có nghĩa tự nhiên; 4 câu còn lại bị đảo lộn trật tự từ, sai trợ từ/ngữ pháp, sai chính tả hoặc ghép từ vô nghĩa.",
+    "BẮT BUỘC thực hiện theo đúng thứ tự sau để không đếm lệch dòng và không đoán mò:",
+    "Bước 1: Đọc chính xác chữ tiếng Hàn từng dòng từ trên xuống dưới (1 đến 5) và chấm ngắn gọn (OK hoặc lỗi 1-3 chữ).",
+    "Bước 2: Ở dòng cuối cùng mới chốt chữ số đáp án đúng duy nhất (1-5) ở ký tự cuối cùng.",
+    "Trả về ĐÚNG 6 dòng theo mẫu (KHÔNG thêm bất kỳ chữ nào khác):",
+    "1|<nguyên văn dòng 1>|<OK hoặc lỗi 1-3 chữ>",
+    "2|<nguyên văn dòng 2>|<OK hoặc lỗi 1-3 chữ>",
+    "3|<nguyên văn dòng 3>|<OK hoặc lỗi 1-3 chữ>",
+    "4|<nguyên văn dòng 4>|<OK hoặc lỗi 1-3 chữ>",
+    "5|<nguyên văn dòng 5>|<OK hoặc lỗi 1-3 chữ>",
+    "ANS|<1-5>"
+  ].join('\n');
 
   // ===== DOM =====
   const $ = id => document.getElementById(id);
@@ -426,10 +439,10 @@
       const msg = (data && data.error && data.error.message) || '';
       if (res.status === 400 && useThinking && /think/i.test(msg)) { useThinking = false; continue; }
 
-      // Hết token trước khi kịp trả lời (do thinking) → tăng giới hạn, ghi nhớ cho lần sau
+      // Hết token trước khi kịp chốt dòng ANS cuối cùng → tăng giới hạn, ghi nhớ cho lần sau
       const c = res.ok && data && data.candidates && data.candidates[0];
       const txt = c ? ((c.content && c.content.parts) || []).map(p => p.text || '').join('').trim() : '';
-      if (!acc && c && !txt && c.finishReason === 'MAX_TOKENS' && maxTokens < RETRY_TOKENS) {
+      if (!acc && c && c.finishReason === 'MAX_TOKENS' && !/ANS(?:WER)?\s*[|:\-=]?\s*[1-5]/i.test(txt) && maxTokens < RETRY_TOKENS) {
         maxTokens = RETRY_TOKENS; localStorage.setItem(LS_MAXTOK, String(RETRY_TOKENS)); continue;
       }
       break;
@@ -461,9 +474,55 @@
       return;
     }
     const text = ((cand.content && cand.content.parts) || []).map(p => p.text || '').join('').trim();
-    const m = text.match(/([1-5])\s*[|:.)\-]?\s*([\s\S]*)/);
-    const sentence = m ? m[2].split('\n')[0].replace(/^["'“”\s]+|["'“”\s]+$/g, '') : '';
-    showAnswer(m ? m[1] : null, secs, text || cand.finishReason, sentence);
+    const { num, sentence } = parseSolveOutput(text);
+    showAnswer(num, secs, text || cand.finishReason, sentence);
+  }
+
+  function parseSolveOutput(text) {
+    const linesMap = {};
+    const statusMap = {};
+    let num = null;
+    let ansSentence = '';
+
+    for (const rawRow of String(text || '').split(/\r?\n/)) {
+      const row = rawRow.trim();
+      if (!row) continue;
+
+      const ansMatch = row.match(/^(?:ANS(?:WER)?|FINAL|ĐÁP\s*ÁN)\s*[|:\-=]?\s*([1-5])(?:\s*[|:\-]\s*(.+))?$/i);
+      if (ansMatch) {
+        num = ansMatch[1];
+        if (ansMatch[2]) ansSentence = ansMatch[2].trim();
+        continue;
+      }
+
+      const lineMatch = row.match(/^(?:[\(\[]?\s*([1-5])\s*[\)\]]?)\s*[|:\-.)]\s*(.+)$/);
+      if (lineMatch) {
+        const idx = lineMatch[1];
+        const parts = lineMatch[2].split('|');
+        const sent = parts[0]
+          .replace(/\s+(?:->|=>|—|–|-)\s*(?:OK|O|X|SAI|ĐÚNG|비문|어순|오타).*$/i, '')
+          .replace(/^["'“”\s]+|["'“”\s]+$/g, '')
+          .trim();
+        if (sent) linesMap[idx] = sent;
+        if (parts[1]) statusMap[idx] = parts[1].trim();
+      }
+    }
+
+    // Dự phòng 1: tìm ANS|<1-5> hoặc chữ số 1-5 chốt ở ký tự cuối cùng của chuỗi
+    if (!num) {
+      const tailAns = String(text || '').match(/ANS(?:WER)?\s*[|:\-=]?\s*([1-5])\s*$/i)
+        || String(text || '').match(/(?:^|\n|\|)\s*([1-5])\s*$/);
+      if (tailAns) num = tailAns[1];
+    }
+
+    // Dự phòng 2: nếu model đánh dấu duy nhất 1 dòng là OK
+    if (!num) {
+      const okKeys = Object.keys(statusMap).filter(k => /^(?:OK|O|ĐÚNG|올바른|맞음|정상)\b/i.test(statusMap[k]));
+      if (okKeys.length === 1) num = okKeys[0];
+    }
+
+    const cleanSent = (linesMap[num] || ansSentence || '').replace(/^["'“”\s]+|["'“”\s]+$/g, '');
+    return { num, sentence: cleanSent };
   }
 
   async function processAndSolve(src, sx, sy, sw, sh) {
