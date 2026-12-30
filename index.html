@@ -125,7 +125,9 @@
     border-radius: 22px 22px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
     user-select: text; -webkit-user-select: text;
   }
-  .sheet h2 { margin: 0 0 14px; font-size: 19px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+  .sheet h2 { margin: 0; font-size: 19px; }
+  .updated-at { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .sheet label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
   .key-row { display: flex; gap: 8px; }
   .sheet input[type=password], .sheet input[type=text] {
@@ -177,7 +179,10 @@
   <!-- Settings -->
   <div class="modal" id="modal">
     <div class="sheet">
-      <h2>Cài đặt</h2>
+      <div class="sheet-head">
+        <h2>Cài đặt</h2>
+        <span class="updated-at" id="updatedAt"></span>
+      </div>
       <label for="apiKey">Google AI Studio (Gemini) API Key</label>
       <div class="key-row">
         <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off" spellcheck="false">
@@ -209,6 +214,8 @@
   'use strict';
 
   // ===== Config =====
+  const BUILD_UPDATED_AT = '30/12/2026 16:36';
+  const PAGE_LOAD_MS = Date.now();
   const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
   const ACC_MODEL = 'gemini-3.5-flash';       // model dùng cho Chế độ chính xác
   const ACC_TOKENS = 2048;                     // chỗ cho thinking + câu trả lời
@@ -216,10 +223,9 @@
   const isAcc = () => localStorage.getItem(LS_ACC) === '1';
   const LS_MODEL = 'kq_model';
   const LS_MAXTOK = 'kq_max_tokens_v3';
-  const BASE_TOKENS = 420;  // đủ đọc ra chữ 5 dòng + chấm lỗi ngắn + chốt số cuối
-  const RETRY_TOKENS = 800; // dự phòng khi model dùng thêm thinking token
+  const OUT_TOKENS = 700;   // trần an toàn; stream tự dừng ngay khi có "ANS|<số>"
   const getModel = () => (localStorage.getItem(LS_MODEL) || '').trim() || DEFAULT_MODEL;
-  const endpoint = m => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
+  const streamEndpoint = m => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse`;
   const MAX_WIDTH = 1000;
   const MAX_HEIGHT = 1600;
   const JPEG_QUALITY = 0.8;
@@ -287,12 +293,23 @@
     renderMode();
     if (navigator.vibrate) navigator.vibrate(20);
     if (!busy) showHint(isAcc()
-      ? `🎯 Chế độ chính xác: ${ACC_MODEL}, AI suy nghĩ kỹ hơn (~5–10s).`
-      : `⚡ Chế độ nhanh: ${getModel()}, phản hồi ~3–6s.`);
+      ? `🎯 Chế độ chính xác: ${ACC_MODEL} (~3–5s).`
+      : `⚡ Chế độ nhanh: ${getModel()} (~1.5–3s).`);
   };
   renderMode();
 
   // ===== Settings =====
+  function formatUpdatedAt() {
+    const lm = new Date(document.lastModified);
+    // Dùng Last-Modified thật từ GitHub Pages / file hệ thống (bỏ qua nếu trình duyệt tự gán bằng giờ mở trang)
+    if (!isNaN(lm.getTime()) && lm.getFullYear() >= 2026 && Math.abs(PAGE_LOAD_MS - lm.getTime()) >= 2000) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(lm.getDate())}/${pad(lm.getMonth() + 1)}/${lm.getFullYear()} ${pad(lm.getHours())}:${pad(lm.getMinutes())}`;
+    }
+    return BUILD_UPDATED_AT;
+  }
+  $('updatedAt').textContent = 'Cập nhật: ' + formatUpdatedAt();
+
   const getKey = () => (localStorage.getItem(LS_KEY) || '').trim();
   function openSettings() {
     apiKeyInput.value = getKey();
@@ -328,8 +345,12 @@
     resultEl.innerHTML = `<div class="error">${msg}</div>`;
     if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
   }
-  function showAnswer(num, secs, raw, sentence) {
-    const t = secs.toFixed(1) + 's' + (isAcc() ? ' · 🎯' : '');
+  function showAnswer(num, secs, raw, sentence, stats) {
+    let t = secs.toFixed(1) + 's' + (isAcc() ? ' · 🎯' : '');
+    if (stats) {
+      if (stats.first) t += ` · chờ ${stats.first.toFixed(1)}s`;
+      if (stats.think) t += ` · ⚠️ think ${stats.think}`;
+    }
     if (num) {
       const s = sentence ? `<div class="sentence" lang="ko">${esc(sentence)}</div>` : '';
       resultEl.innerHTML = `<div class="big">${num}</div>${s}<div class="time">${t}</div>`;
@@ -387,16 +408,14 @@
 
     const acc = isAcc();
     const model = acc ? ACC_MODEL : getModel();
-    // Nhanh: thinking tối thiểu · Chính xác: cho AI suy nghĩ (thinking token tính vào maxOutputTokens)
+    // Độ chính xác đến từ việc bắt model chép lại 5 dòng trước khi chốt số,
+    // nên KHÔNG cần thinking (thinking chính là thứ làm chậm 10–20s).
     const isV2 = /gemini-2\./.test(model);
-    const thinking = acc
-      ? (isV2 ? { thinkingBudget: 1024 } : { thinkingLevel: 'low' })
-      : (isV2 ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' });
+    const thinking = isV2 ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
     let useThinking = true;
-    let maxTokens = acc ? ACC_TOKENS : (parseInt(localStorage.getItem(LS_MAXTOK), 10) || BASE_TOKENS);
 
     const buildBody = () => {
-      const gc = { temperature: 0, maxOutputTokens: maxTokens };
+      const gc = { temperature: 0, maxOutputTokens: OUT_TOKENS };
       if (useThinking) gc.thinkingConfig = thinking;
       return {
         contents: [{
@@ -411,14 +430,15 @@
     };
 
     const t0 = performance.now();
-    let res, data, attempt = 0;
-    while (true) {
-      attempt++;
+    let tFirst = 0, text = '', usage = null, finish = '', earlyStop = false;
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
       setUsage(getUsage() + 1);
+      let res;
       try {
-        res = await fetch(endpoint(model), {
+        res = await fetch(streamEndpoint(model), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify(buildBody()),
@@ -430,52 +450,87 @@
         else showError('📡 Lỗi mạng – không kết nối được tới Gemini.<br>Kiểm tra Internet rồi thử lại.');
         return;
       }
-      clearTimeout(timer);
-      data = null;
-      try { data = await res.json(); } catch (_) {}
-      if (attempt >= 3) break;
 
-      // Model không nhận tham số thinking → gửi lại không kèm thinkingConfig
-      const msg = (data && data.error && data.error.message) || '';
-      if (res.status === 400 && useThinking && /think/i.test(msg)) { useThinking = false; continue; }
-
-      // Hết token trước khi kịp chốt dòng ANS cuối cùng → tăng giới hạn, ghi nhớ cho lần sau
-      const c = res.ok && data && data.candidates && data.candidates[0];
-      const txt = c ? ((c.content && c.content.parts) || []).map(p => p.text || '').join('').trim() : '';
-      if (!acc && c && c.finishReason === 'MAX_TOKENS' && !/ANS(?:WER)?\s*[|:\-=]?\s*[1-5]/i.test(txt) && maxTokens < RETRY_TOKENS) {
-        maxTokens = RETRY_TOKENS; localStorage.setItem(LS_MAXTOK, String(RETRY_TOKENS)); continue;
+      if (!res.ok) {
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        clearTimeout(timer);
+        const apiMsg = (data && data.error && data.error.message) || '';
+        // Model không nhận tham số thinking → gửi lại không kèm thinkingConfig
+        if (res.status === 400 && useThinking && /think/i.test(apiMsg) && attempt < 2) { useThinking = false; continue; }
+        showHttpError(res.status, apiMsg, model);
+        return;
       }
+
+      // Đọc stream (SSE): hiện đáp án NGAY khi model viết xong "ANS|<số>", không chờ hết câu trả lời
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      try {
+        outer: while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            let j;
+            try { j = JSON.parse(line.slice(5)); } catch (_) { continue; }
+            if (j.usageMetadata) usage = j.usageMetadata;
+            const c = j.candidates && j.candidates[0];
+            if (c) {
+              if (c.finishReason) finish = c.finishReason;
+              for (const p of ((c.content && c.content.parts) || [])) {
+                if (p.text && !p.thought) {
+                  if (!tFirst) tFirst = performance.now();
+                  text += p.text;
+                }
+              }
+            }
+            if (/ANS(?:WER)?\s*[|:\-=]?\s*[1-5]/i.test(text)) { earlyStop = true; break outer; }
+          }
+        }
+      } catch (e) {
+        if (!earlyStop && !text) {
+          clearTimeout(timer);
+          showError(e.name === 'AbortError'
+            ? '⏱️ Quá thời gian chờ (30s).<br>Mạng chậm, vui lòng thử lại.'
+            : '📡 Mất kết nối giữa chừng. Thử lại.');
+          return;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+      if (earlyStop) { try { reader.cancel(); } catch (_) {} try { ctrl.abort(); } catch (_) {} }
       break;
     }
+
     const secs = (performance.now() - t0) / 1000;
-
-    if (!res.ok) {
-      const apiMsg = data && data.error && data.error.message ? data.error.message : '';
-      if (res.status === 429) {
-        showError('🚫 <b>Lỗi 429 – Đã chạm giới hạn API.</b><br>Hết hạn mức (theo phút hoặc theo ngày). Đợi 1 phút rồi thử lại, hoặc chờ sang ngày mới.');
-      } else if (res.status === 400 && /api key/i.test(apiMsg)) {
-        showError('🔑 API Key không hợp lệ.<br>Kiểm tra lại trong ⚙️ Cài đặt.');
-      } else if (res.status === 403) {
-        showError('🔑 Lỗi 403 – Key không có quyền hoặc bị chặn.<br>' + esc(apiMsg));
-      } else if (res.status === 404) {
-        showError(`⚠️ Model <b>${esc(model)}</b> không còn khả dụng.<br>Vào ⚙️ Cài đặt đổi tên model.<br><small>${esc(apiMsg)}</small>`);
-      } else if (res.status >= 500) {
-        showError(`⚠️ Máy chủ Gemini đang quá tải (${res.status}).<br>Thử lại sau vài giây.`);
-      } else {
-        showError(`⚠️ Lỗi ${res.status}<br><small>${esc(apiMsg || 'Không rõ nguyên nhân')}</small>`);
-      }
-      return;
-    }
-
-    const cand = data && data.candidates && data.candidates[0];
-    if (!cand) {
-      const reason = data && data.promptFeedback && data.promptFeedback.blockReason;
-      showError('⚠️ AI không trả kết quả' + (reason ? ` (${esc(reason)})` : '') + '. Chụp lại rõ hơn.');
-      return;
-    }
-    const text = ((cand.content && cand.content.parts) || []).map(p => p.text || '').join('').trim();
+    const stats = {
+      first: tFirst ? (tFirst - t0) / 1000 : 0,
+      think: usage && usage.thoughtsTokenCount ? usage.thoughtsTokenCount : 0,
+      model
+    };
     const { num, sentence } = parseSolveOutput(text);
-    showAnswer(num, secs, text || cand.finishReason, sentence);
+    showAnswer(num, secs, text || finish || '(trống)', sentence, stats);
+  }
+
+  function showHttpError(status, apiMsg, model) {
+    if (status === 429) {
+      showError('🚫 <b>Lỗi 429 – Đã chạm giới hạn API.</b><br>Hết hạn mức (theo phút hoặc theo ngày). Đợi 1 phút rồi thử lại, hoặc chờ sang ngày mới.');
+    } else if (status === 400 && /api key/i.test(apiMsg)) {
+      showError('🔑 API Key không hợp lệ.<br>Kiểm tra lại trong ⚙️ Cài đặt.');
+    } else if (status === 403) {
+      showError('🔑 Lỗi 403 – Key không có quyền hoặc bị chặn.<br>' + esc(apiMsg));
+    } else if (status === 404) {
+      showError(`⚠️ Model <b>${esc(model)}</b> không còn khả dụng.<br>Vào ⚙️ Cài đặt đổi tên model.<br><small>${esc(apiMsg)}</small>`);
+    } else if (status >= 500) {
+      showError(`⚠️ Máy chủ Gemini đang quá tải (${status}).<br>Thử lại sau vài giây.`);
+    } else {
+      showError(`⚠️ Lỗi ${status}<br><small>${esc(apiMsg || 'Không rõ nguyên nhân')}</small>`);
+    }
   }
 
   function parseSolveOutput(text) {
