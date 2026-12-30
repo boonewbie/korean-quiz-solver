@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#060b13">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,172 +12,341 @@
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <title>Giải Trắc Nghiệm Hàn</title>
 <style>
   :root {
-    --bg: #0b0d12;
-    --panel: #161a22;
-    --line: #262c38;
-    --text: #e8ecf3;
-    --muted: #8a93a6;
-    --accent: #2f7bff;
-    --ok: #00FF66;
-    --err: #ff4d5e;
-    --warn: #ffb020;
+    --bg: #060b13;
+    --accent: #2dd4bf;
+    --accent-bright: #5eead4;
+    --accent-soft: rgba(45, 212, 191, 0.16);
+    --accent-rim: rgba(45, 212, 191, 0.34);
+    --glass-fill: linear-gradient(165deg, rgba(16, 28, 43, 0.78) 0%, rgba(8, 15, 25, 0.86) 100%);
+    --glass-metric: linear-gradient(165deg, rgba(15, 27, 42, 0.72) 0%, rgba(8, 15, 25, 0.82) 100%);
+    --glass-pill: rgba(12, 22, 34, 0.84);
+    --rim-outer: rgba(255, 255, 255, 0.12);
+    --rim-top: rgba(255, 255, 255, 0.22);
+    --text: #f3f7fb;
+    --sub: #a6b6c8;
+    --muted: #788ca3;
+    --ok: #5eead4;
+    --err: #fb7185;
+    --warn: #fde047;
+    --spring: cubic-bezier(0.22, 1.36, 0.36, 1);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Segoe UI Variable Display', -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
     overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
   }
   body {
     display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    min-height: 100dvh;
+    min-height: 100dvh; position: relative; overflow: hidden;
   }
 
-  /* Top bar */
+  /* J4+ Desk Dashboard Smooth Aurora Wave Wallpaper */
+  .wallpaper {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(4, 9, 16, 0.45) 0%, rgba(5, 11, 20, 0.18) 52%, rgba(4, 10, 18, 0.38) 100%),
+      url('bg.jpg') center bottom / cover no-repeat;
+    transform: translateZ(0);
+  }
+
+  .app-shell {
+    position: relative; z-index: 1;
+    flex: 1; display: flex; flex-direction: column; gap: 12px;
+    padding: 12px 14px 18px; min-height: 0;
+  }
+
+  .px-svg { shape-rendering: crispEdges; image-rendering: pixelated; flex-shrink: 0; }
+
+  /* Top bar (J4+ Smooth Pill Controls) */
   .topbar {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 12px 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
   }
   .counter {
-    font-size: 13px; color: var(--muted); background: var(--panel);
-    border: 1px solid var(--line); padding: 6px 10px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 7px;
+    height: 38px; padding: 0 13px 0 10px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; color: #d7e4f0; letter-spacing: .2px;
+    background: var(--glass-pill); border: 1px solid var(--rim-outer); border-top-color: var(--rim-top);
+    box-shadow: 0 4px 12px rgba(0,0,0,.25);
   }
-  .counter b { color: var(--text); }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 1px; background: var(--accent);
+    box-shadow: 0 0 6px rgba(45, 212, 191, .75); flex-shrink: 0;
+  }
+  .counter b { color: #fff; font-variant-numeric: tabular-nums; }
+  .counter.high .status-dot { background: var(--warn); box-shadow: 0 0 6px rgba(253, 224, 71, .8); }
   .counter.high b { color: var(--warn); }
+  .counter.over .status-dot { background: var(--err); box-shadow: 0 0 6px rgba(251, 113, 133, .8); }
   .counter.over b { color: var(--err); }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; }
   .mode {
-    font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 999px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    height: 38px; padding: 0 13px; border-radius: 999px; cursor: pointer;
+    font-family: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: .25px;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(45, 212, 191, 0.13); border: 1px solid rgba(45, 212, 191, 0.32); color: #e8fbf8;
+    box-shadow: 0 4px 12px rgba(0,0,0,.22);
+    transition: transform .15s var(--spring), background .15s ease;
   }
-  .mode.acc { color: #ffd34d; border-color: rgba(255,211,77,.5); background: rgba(255,211,77,.08); }
+  .mode:active { transform: scale(.94); }
+  .mode.acc {
+    color: #fde68a; border-color: rgba(250, 204, 21, .42);
+    background: rgba(250, 204, 21, .14);
+  }
   .icon-btn {
-    width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line);
-    background: var(--panel); color: var(--text); display: grid; place-items: center; cursor: pointer;
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 1px solid var(--rim-outer); border-top-color: var(--rim-top);
+    background: var(--glass-pill); color: #e4eef8;
+    display: grid; place-items: center; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,.22);
+    transition: transform .15s var(--spring);
   }
-  .icon-btn svg { width: 22px; height: 22px; }
+  .icon-btn:active { transform: scale(.92); background: var(--accent-soft); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  /* Center Floating Smooth Glass Island (J4+ hero-left + pixel-stage vibe) */
+  .stage-island {
+    flex: 1; min-height: 0; position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+    border-radius: 24px;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(45, 212, 191, 0.13) 0%, transparent 55%),
+      radial-gradient(circle at 88% 92%, rgba(56, 189, 248, 0.10) 0%, transparent 55%),
+      var(--glass-fill);
+    border: 1px solid var(--rim-outer);
+    border-top-color: var(--rim-top);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  }
+  .island-kicker {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px 0;
+  }
+  .kicker-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    background: var(--accent-soft); border: 1px solid rgba(45, 212, 191, 0.28);
+    color: var(--accent-bright); font-size: 9.5px; font-weight: 800;
+    letter-spacing: 0.75px; text-transform: uppercase;
+  }
+  .px-hud {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 2.5px 9px; border-radius: 999px;
+    background: rgba(6, 13, 22, 0.62); border: 1px solid rgba(255, 255, 255, 0.10);
+    font-size: 10px; font-weight: 700; color: #dbe8f5; font-variant-numeric: tabular-nums;
+  }
 
   /* Result area */
   .result {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 10px 20px; position: relative;
+    text-align: center; padding: 10px 18px 18px; position: relative;
   }
   .big {
-    font-size: min(58vw, 300px); line-height: 1; font-weight: 900; color: var(--ok);
-    text-shadow: 0 0 40px rgba(0,255,102,.35); font-variant-numeric: tabular-nums;
-    animation: pop .25s ease-out;
+    font-size: min(54vw, 270px); line-height: 0.95; font-weight: 800; color: var(--ok);
+    letter-spacing: -4px;
+    text-shadow: 0 0 42px rgba(45, 212, 191, .42), 0 4px 14px rgba(0, 0, 0, .4);
+    font-variant-numeric: tabular-nums;
+    animation: pop .24s var(--spring);
   }
-  .big.unknown { color: var(--warn); text-shadow: none; }
-  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .big.unknown { color: var(--warn); text-shadow: 0 0 28px rgba(253, 224, 71, .28); }
+  @keyframes pop { from { transform: scale(.62); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
   .sentence {
-    font-size: 24px; font-weight: 700; color: #fff; line-height: 1.4; margin-top: 10px;
-    max-width: 92vw; word-break: keep-all; overflow-wrap: anywhere;
+    font-size: 22.5px; font-weight: 700; color: #f8fbff; line-height: 1.42; margin-top: 10px;
+    max-width: 88vw; word-break: keep-all; overflow-wrap: anywhere;
     font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   }
-  .time { font-size: 22px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .hint { color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 320px; }
-  .status { font-size: 20px; color: var(--text); display: flex; align-items: center; gap: 12px; }
-  .spinner {
-    width: 26px; height: 26px; border-radius: 50%;
-    border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  .time {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13.5px; font-weight: 600; color: var(--accent-bright);
+    margin-top: 10px; padding: 4px 12px; border-radius: 999px;
+    background: rgba(45, 212, 191, 0.12); border: 1px solid rgba(45, 212, 191, 0.26);
+    font-variant-numeric: tabular-nums;
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .idle-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .px-mascot {
+    width: 68px; height: 68px; border-radius: 16px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    border: 1px solid rgba(94, 234, 212, .35);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  }
+  .hint { color: var(--sub); font-size: 14.5px; line-height: 1.55; max-width: 300px; }
+  .hint b { color: var(--accent-bright); }
+  .status { font-size: 18px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 12px; }
+  .px-loader {
+    display: inline-grid; grid-template-columns: repeat(3, 6px); gap: 3px;
+  }
+  .px-loader i {
+    width: 6px; height: 6px; background: var(--accent-bright); display: block;
+    animation: pxblink .9s infinite ease-in-out;
+  }
+  .px-loader i:nth-child(2) { animation-delay: .15s; background: var(--warn); }
+  .px-loader i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pxblink { 0%, 100% { opacity: .25; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-3px); } }
+
   .error {
-    color: var(--err); font-size: 17px; line-height: 1.45; max-width: 340px;
-    background: rgba(255,77,94,.08); border: 1px solid rgba(255,77,94,.35);
-    padding: 14px 16px; border-radius: 14px;
+    color: #fecdd3; font-size: 15.5px; line-height: 1.48; max-width: 330px;
+    background: rgba(251, 113, 133, .12); border: 1px solid rgba(251, 113, 133, .38);
+    padding: 14px 16px; border-radius: 16px;
   }
-  .raw { margin-top: 10px; font-size: 13px; color: var(--muted); word-break: break-all; }
+  .raw { margin-top: 10px; font-size: 12.5px; color: var(--sub); word-break: break-all; max-width: 84vw; }
   .thumb {
-    position: absolute; right: 14px; bottom: 6px; width: 64px; max-height: 64px; object-fit: cover;
-    border-radius: 8px; border: 1px solid var(--line); opacity: .8; display: none;
+    position: absolute; right: 12px; bottom: 12px; width: 58px; max-height: 58px; object-fit: cover;
+    border-radius: 11px; border: 1px solid var(--rim-top); opacity: .88; display: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,.4);
   }
 
-  /* Controls */
-  .controls { padding: 10px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+  /* Bottom Controls (J4+ Glass + Teal Accent & Crisp Pixel Icons) */
+  .controls { display: flex; flex-direction: column; gap: 10px; }
   .main-btn {
-    display: flex; align-items: center; justify-content: center; gap: 12px;
-    width: 100%; height: 96px; border-radius: 24px; border: none;
-    background: linear-gradient(180deg, #3b86ff, #1f5fe0); color: #fff;
-    font-size: 26px; font-weight: 800; letter-spacing: .5px; cursor: pointer;
-    box-shadow: 0 10px 30px rgba(47,123,255,.35);
-    transition: transform .08s;
+    display: flex; align-items: center; justify-content: center; gap: 13px;
+    width: 100%; height: 88px; border-radius: 22px;
+    border: 1px solid rgba(94, 234, 212, .48);
+    border-top-color: rgba(255, 255, 255, .42);
+    background: linear-gradient(165deg, #14b8a6 0%, #0d9488 55%, #0f766e 100%);
+    color: #f8fbff;
+    font-size: 23px; font-weight: 800; letter-spacing: .6px; cursor: pointer;
+    box-shadow: 0 10px 28px rgba(20, 184, 166, .30), inset 0 1px 0 rgba(255, 255, 255, .22);
+    transition: transform .14s var(--spring), opacity .15s ease;
   }
-  .main-btn:active { transform: scale(.97); }
-  .main-btn svg { width: 34px; height: 34px; }
-  .main-btn.busy { opacity: .55; pointer-events: none; }
-  .sub-row { display: flex; gap: 12px; }
+  .main-btn:active { transform: scale(.965); }
+  .main-btn svg { width: 32px; height: 26px; }
+  .main-btn.busy { opacity: .52; pointer-events: none; }
+
+  .sub-row { display: flex; gap: 10px; }
   .sub-btn {
-    flex: 1; height: 54px; border-radius: 16px; border: 1px solid var(--line);
-    background: var(--panel); color: var(--text); font-size: 15px; font-weight: 600;
+    flex: 1; height: 50px; border-radius: 17px;
+    border: 1px solid var(--rim-outer); border-top-color: var(--rim-top);
+    background: var(--glass-metric); color: #e6eff8;
+    font-size: 14.5px; font-weight: 700; letter-spacing: .2px;
     display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .28);
+    transition: transform .14s var(--spring), background .15s ease;
   }
-  .sub-btn:active { background: #1d2230; }
+  .sub-btn:active { transform: scale(.96); background: rgba(45, 212, 191, .16); }
   .sub-btn svg { width: 20px; height: 20px; }
   input[type=file] { display: none; }
 
-  /* Modal */
+  /* Settings Sheet (J4+ Glass Island Sheet) */
   .modal {
-    position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+    position: fixed; inset: 0; background: rgba(3, 7, 13, .68); display: none;
     align-items: flex-end; justify-content: center; z-index: 50;
   }
   .modal.open { display: flex; }
   .sheet {
-    width: 100%; max-width: 520px; background: var(--panel); border-top: 1px solid var(--line);
-    border-radius: 22px 22px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
+    width: 100%; max-width: 520px;
+    background: linear-gradient(165deg, rgba(16, 28, 43, 0.96) 0%, rgba(8, 15, 25, 0.98) 100%);
+    border-top: 1px solid var(--rim-top);
+    border-radius: 24px 24px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, .5);
     user-select: text; -webkit-user-select: text;
   }
   .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 14px; }
-  .sheet h2 { margin: 0; font-size: 19px; }
-  .updated-at { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .sheet label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
+  .sheet h2 { margin: 0; font-size: 18.5px; font-weight: 700; color: #f8fbff; }
+  .updated-at { font-size: 11.5px; color: var(--accent-bright); font-variant-numeric: tabular-nums; opacity: .88; }
+  .sheet label { font-size: 12.5px; font-weight: 600; color: var(--sub); display: block; margin-bottom: 6px; }
   .key-row { display: flex; gap: 8px; }
   .sheet input[type=password], .sheet input[type=text] {
-    flex: 1; height: 48px; border-radius: 12px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--text); padding: 0 12px; font-size: 15px; min-width: 0;
+    flex: 1; height: 46px; border-radius: 13px; border: 1px solid var(--rim-outer);
+    background: rgba(6, 11, 19, .85); color: var(--text); padding: 0 12px;
+    font-family: inherit; font-size: 14.5px; min-width: 0;
   }
-  .sheet .small { font-size: 12.5px; color: var(--muted); margin: 8px 0 16px; line-height: 1.5; }
-  .sheet a { color: var(--accent); }
+  .sheet input:focus { outline: none; border-color: var(--accent); }
+  .sheet .small { font-size: 12px; color: var(--sub); margin: 8px 0 15px; line-height: 1.5; }
+  .sheet a { color: var(--accent-bright); text-decoration: none; }
   .sheet-actions { display: flex; gap: 10px; }
   .btn {
-    flex: 1; height: 50px; border-radius: 14px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer;
+    flex: 1; height: 48px; border-radius: 14px; border: 1px solid var(--rim-outer);
+    background: rgba(255, 255, 255, .06); color: var(--text);
+    font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
   }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn.sm { flex: 0 0 auto; padding: 0 14px; height: 48px; font-size: 14px; }
+  .btn.primary {
+    background: linear-gradient(165deg, #2dd4bf, #0d9488);
+    border-color: var(--accent-bright); color: #042220;
+  }
+  .btn.sm { flex: 0 0 auto; padding: 0 14px; height: 46px; font-size: 13.5px; }
 
 </style>
 </head>
 <body>
+  <div class="wallpaper" aria-hidden="true"></div>
 
-  <div class="topbar">
-    <div class="counter" id="counter">Hôm nay: <b id="countNum">0</b> lần</div>
-    <button class="mode" id="btnMode">⚡ Nhanh</button>
-    <button class="icon-btn" id="btnSettings" aria-label="Cài đặt">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-    </button>
-  </div>
+  <div class="app-shell">
+    <div class="topbar">
+      <div class="counter" id="counter">
+        <span class="status-dot"></span>
+        <span>Hôm nay: <b id="countNum">0</b></span>
+      </div>
+      <div class="top-actions">
+        <button class="mode" id="btnMode" type="button"></button>
+        <button class="icon-btn" id="btnSettings" aria-label="Cài đặt" type="button">
+          <!-- 16x16 Crisp Pixel Gear Icon -->
+          <svg class="px-svg" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M6 1h4v2h2v1h1v2h2v4h-2v2h-1v1h-2v2H6v-2H4v-1H3v-2H1V6h2V4h1V3h2V1zm0 5v4h4V6H6z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
 
-  <div class="result" id="result">
-    <div class="hint">Căn khung xanh chứa 5 đáp án vào giữa ảnh rồi bấm <b>CHỤP &amp; GIẢI</b>.</div>
-  </div>
-  <img class="thumb" id="thumb" alt="">
+    <section class="stage-island">
+      <div class="island-kicker">
+        <span class="kicker-badge">
+          <svg class="px-svg" viewBox="0 0 10 10" width="10" height="10" fill="currentColor">
+            <path d="M4 0h2v3h3v2H6v3H4V5H1V3h3z"/>
+          </svg>
+          KOREAN QUIZ
+        </span>
+        <span class="px-hud">
+          <span style="color:#fb7185;letter-spacing:1px;">♥♥♥</span>
+          <span id="hudModel" style="color:#93c5fd;">LITE</span>
+        </span>
+      </div>
 
-  <div class="controls">
-    <label class="main-btn" id="btnMain" for="fileCam">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-      CHỤP &amp; GIẢI
-    </label>
-    <input type="file" id="fileCam" accept="image/*" capture="environment">
-    <input type="file" id="fileLib" accept="image/*">
-    <div class="sub-row">
-      <label class="sub-btn" for="fileLib">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-        Thư viện
+      <div class="result" id="result">
+        <div class="idle-wrap">
+          <img class="px-mascot" src="icon-192.png" alt="">
+          <div class="hint">Căn khung xanh chứa 5 đáp án vào giữa ảnh rồi bấm <b>CHỤP &amp; GIẢI</b>.</div>
+        </div>
+      </div>
+      <img class="thumb" id="thumb" alt="">
+    </section>
+
+    <div class="controls">
+      <label class="main-btn" id="btnMain" for="fileCam">
+        <!-- 20x16 Crisp Pixel Camera Icon -->
+        <svg class="px-svg" viewBox="0 0 20 16">
+          <rect x="3" y="1" width="4" height="2" fill="#fde047"/>
+          <rect x="13" y="1" width="4" height="2" fill="#5eead4"/>
+          <path d="M2 3h16v1h1v10h-1v1H2v-1H1V4h1V3z" fill="#ffffff"/>
+          <rect x="2" y="4" width="16" height="3" fill="#fb7185"/>
+          <rect x="14" y="5" width="3" height="1" fill="#fde047"/>
+          <path d="M8 5h4v1h2v2h1v4h-1v2h-2v1H8v-1H6v-2H5V8h1V6h2V5z" fill="#17142b"/>
+          <path d="M8 6h4v1h1v1h1v4h-1v1h-1v1H8v-1H7v-1H6V8h1V7h1V6z" fill="#5eead4"/>
+          <rect x="8" y="8" width="4" height="4" fill="#17142b"/>
+          <rect x="8" y="8" width="2" height="2" fill="#ffffff"/>
+        </svg>
+        CHỤP &amp; GIẢI
       </label>
+      <input type="file" id="fileCam" accept="image/*" capture="environment">
+      <input type="file" id="fileLib" accept="image/*">
+      <div class="sub-row">
+        <label class="sub-btn" for="fileLib">
+          <!-- 16x16 Crisp Pixel Gallery Icon -->
+          <svg class="px-svg" viewBox="0 0 16 16">
+            <path d="M1 2h14v12H1V2zm2 2v8h10V4H3z" fill="#a6b6c8"/>
+            <rect x="4" y="5" width="2" height="2" fill="#fde047"/>
+            <path d="M9 7h2v2h2v3H3v-2h2V8h2v2h2V7z" fill="#5eead4"/>
+          </svg>
+          Thư viện ảnh
+        </label>
+      </div>
     </div>
   </div>
 
@@ -219,7 +388,7 @@
   'use strict';
 
   // ===== Config =====
-  const BUILD_UPDATED_AT = '30/12/2026 16:50';
+  const BUILD_UPDATED_AT = '30/12/2026 17:06';
   const PAGE_LOAD_MS = Date.now();
   const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
   const ACC_MODEL = 'gemini-3.5-flash';       // model dùng cho Chế độ chính xác
@@ -287,19 +456,30 @@
   renderUsage();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) renderUsage(); });
 
-  // ===== Mode toggle (⚡ Nhanh / 🎯 Chính xác) =====
+  // ===== Mode toggle (Pixel Bolt Nhanh / Pixel Star Chính xác) =====
+  const PX_BOLT = '<svg class="px-svg" viewBox="0 0 12 14" width="12" height="14" fill="#5eead4"><path d="M6 0h4v2H9v2H8v2h3v2H9v2H7v2H5v2H3v-2h1v-2h1V8H2V6h2V4h1V2h1z"/></svg>';
+  const PX_STAR = '<svg class="px-svg" viewBox="0 0 12 12" width="12" height="12" fill="#fde047"><path d="M5 0h2v3h3v1h2v2h-2v2h1v3H9v-1H7V9H5v1H3v1H1V8h1V6H0V4h2V3h3z"/></svg>';
+
+  function updateHudModel() {
+    const m = isAcc() ? ACC_MODEL : getModel();
+    const shortM = /lite/i.test(m) ? 'FLASH·LITE' : m.replace(/^gemini-/i, '').toUpperCase();
+    const el = $('hudModel');
+    if (el) el.textContent = shortM;
+  }
+
   function renderMode() {
     const b = $('btnMode'), acc = isAcc();
-    b.textContent = acc ? '🎯 Chính xác' : '⚡ Nhanh';
+    b.innerHTML = acc ? `${PX_STAR}<span>Chính xác</span>` : `${PX_BOLT}<span>Nhanh</span>`;
     b.classList.toggle('acc', acc);
+    updateHudModel();
   }
   $('btnMode').onclick = () => {
     localStorage.setItem(LS_ACC, isAcc() ? '0' : '1');
     renderMode();
     if (navigator.vibrate) navigator.vibrate(20);
     if (!busy) showHint(isAcc()
-      ? `🎯 Chế độ chính xác: ${ACC_MODEL} (~3–5s).`
-      : `⚡ Chế độ nhanh: ${getModel()} (~1.5–3s).`);
+      ? `Chế độ chính xác: ${ACC_MODEL} (~3–5s).`
+      : `Chế độ nhanh: ${getModel()} (~1.5–3s).`);
   };
   renderMode();
 
@@ -334,6 +514,7 @@
     const newModel = $('modelName').value.trim() || DEFAULT_MODEL;
     if (newModel !== getModel()) localStorage.removeItem(LS_MAXTOK);
     localStorage.setItem(LS_MODEL, newModel);
+    updateHudModel();
     modal.classList.remove('open');
     showHint(getKey() ? 'Đã lưu API Key. Sẵn sàng!' : 'Chưa có API Key.');
   };
@@ -341,20 +522,20 @@
 
   // ===== UI states =====
   function showHint(text) {
-    resultEl.innerHTML = `<div class="hint">${esc(text)}</div>`;
+    resultEl.innerHTML = `<div class="idle-wrap"><img class="px-mascot" src="icon-192.png" alt=""><div class="hint">${esc(text)}</div></div>`;
   }
   function showLoading(text = 'Đang xử lý...') {
-    resultEl.innerHTML = `<div class="status"><div class="spinner"></div><span>${esc(text)}</span></div>`;
+    resultEl.innerHTML = `<div class="status"><span class="px-loader"><i></i><i></i><i></i></span><span>${esc(text)}</span></div>`;
   }
   function showError(msg) {
     resultEl.innerHTML = `<div class="error">${msg}</div>`;
     if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
   }
   function showAnswer(num, secs, raw, sentence, stats) {
-    let t = secs.toFixed(1) + 's' + (isAcc() ? ' · 🎯' : '');
+    let t = secs.toFixed(1) + 's' + (isAcc() ? ' · ★' : '');
     if (stats) {
       if (stats.first) t += ` · chờ ${stats.first.toFixed(1)}s`;
-      if (stats.think) t += ` · ⚠️ think ${stats.think}`;
+      if (stats.think) t += ` · think ${stats.think}`;
     }
     if (num) {
       const s = sentence ? `<div class="sentence" lang="ko">${esc(sentence)}</div>` : '';

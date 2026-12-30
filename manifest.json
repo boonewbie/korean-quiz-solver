@@ -3,8 +3,8 @@
   "short_name": "Giải Hàn",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0b0d12",
-  "theme_color": "#0b0d12",
+  "background_color": "#060b13",
+  "theme_color": "#060b13",
   "icons": [
     {
       "src": "icon-192.png",
